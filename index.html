@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flowers — Animated Canvas</title>
+  <style>
+    :root {
+      --bg: #06060a;
+      --text: #ffffff;
+      --muted: rgba(255, 255, 255, 0.65);
+      --btn-bg: rgba(255, 255, 255, 0.06);
+      --btn-hover: rgba(255, 255, 255, 0.12);
+      --btn-border: rgba(255, 255, 255, 0.1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000000;
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    h1 {
+      position: fixed;
+      top: 24px;
+      left: 0;
+      right: 0;
+      width: 100%;
+      padding: 0 24px;
+      z-index: 2;
+      color: var(--text);
+      font-size: clamp(16px, 2vw, 24px);
+      font-weight: 700;
+      line-height: 1.4;
+      letter-spacing: 0.4px;
+      text-align: center;
+      text-wrap: balance;
+      pointer-events: none;
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9), 0 0 22px rgba(255, 79, 139, 0.35);
+    }
+
+    .canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      background: #000000;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <h1>Flowers For My Queen and Sorry for Everything Baby Love your so much harshu...💕💕💋💋💋💋💋💋💋
+    </h1>
+
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="garden"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("garden");
+    const ctx = canvas.getContext("2d");
+    const canvasWrap = document.getElementById("canvasWrap");
+
+    let width = 900;
+    let height = 540;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const PALETTES = [
+      { a: "#ff4f8b", b: "#ffb3cc", glow: "rgba(255, 79, 139, 0.45)" },   // Rose Pink
+      { a: "#e83e8c", b: "#ff99c8", glow: "rgba(232, 62, 140, 0.45)" },   // Magenta
+      { a: "#ff6b81", b: "#ffd1dc", glow: "rgba(255, 107, 129, 0.45)" },  // Coral Rose
+      { a: "#c77dff", b: "#e0aaff", glow: "rgba(199, 125, 255, 0.45)" },  // Lavender / Lilac
+      { a: "#ff8fa3", b: "#ffe5ec", glow: "rgba(255, 143, 163, 0.45)" },  // Soft Pink
+      { a: "#ff758f", b: "#ffb3c1", glow: "rgba(255, 117, 143, 0.45)" }   // Peach Rose
+    ];
+
+    const STEM_COLORS = [
+      "rgba(30, 150, 50, 0.92)",
+      "rgba(36, 165, 58, 0.92)",
+      "rgba(25, 138, 45, 0.92)"
+    ];
+
+    const flowers = [];
+    const particles = [];
+
+    function resize() {
+      width = window.innerWidth || 900;
+      height = window.innerHeight || 540;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      for (const flower of flowers) {
+        flower.baseY = height + 4;
+        flower.stemHeight = flower.baseY - flower.targetY;
+      }
+    }
+
+    function rand(min, max) {
+      return Math.random() * (max - min) + min;
+    }
+
+    function pick(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    class BokehParticle {
+      constructor() {
+        this.reset(true);
+      }
+
+      reset(initial = false) {
+        this.x = rand(0, width);
+        this.y = initial ? rand(height * 0.35, height) : height + rand(10, 60);
+        this.r = rand(6, 34);
+        this.vx = rand(-0.18, 0.18);
+        this.vy = rand(-0.35, -0.08);
+        this.alpha = rand(0.05, 0.22);
+        this.pulseSpeed = rand(0.8, 2.2);
+        this.phase = rand(0, Math.PI * 2);
+        const colors = [
+          [255, 95, 145],
+          [255, 130, 160],
+          [220, 110, 255],
+          [255, 160, 140]
+        ];
+        this.rgb = pick(colors);
+      }
+
+      update(dt, t) {
+        this.x += this.vx + Math.sin(t * 0.4 + this.phase) * 0.12;
+        this.y += this.vy;
+        if (this.y < -this.r * 2 || this.x < -this.r * 2 || this.x > width + this.r * 2) {
+          this.reset(false);
+        }
+      }
+
+      draw(t) {
+        const pulse = 0.65 + 0.35 * Math.sin(t * this.pulseSpeed + this.phase);
+        const a = this.alpha * pulse;
+        const [r, g, b] = this.rgb;
+        const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.r);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${a})`);
+        grad.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${a * 0.45})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    class Flower {
+      constructor(x, targetY, delay = 0) {
+        this.baseX = x;
+        this.baseY = height + 4;
+        // Clamp target height so flowers sit nicely in the frame
+        this.targetY = Math.max(75, Math.min(height - 90, targetY));
+        this.stemHeight = this.baseY - this.targetY;
+
+        this.delay = delay;
+        this.elapsed = 0;
+        this.growProgress = 0;
+        this.growSpeed = rand(0.45, 0.72);
+
+        this.bloomScale = 0;
+        this.bloomed = false;
+        this.bloomTime = 0;
+
+        this.petalCount = Math.floor(rand(5, 9)); // 5 to 8 petals
+        this.size = rand(18, 30);
+        this.rotationOffset = rand(0, Math.PI * 2);
+        this.swayPhase = rand(0, Math.PI * 2);
+        this.swayAmp = rand(8, 18);
+        this.curveOffset = rand(-28, 28);
+
+        const palette = pick(PALETTES);
+        this.petalColorA = palette.a;
+        this.petalColorB = palette.b;
+        this.glowColor = palette.glow;
+        this.stemColor = pick(STEM_COLORS);
+
+        this.leaves = [
+          { t: rand(0.28, 0.38), side: -1, size: rand(14, 22), phase: rand(0, Math.PI * 2) },
+          { t: rand(0.50, 0.62), side: 1, size: rand(13, 20), phase: rand(0, Math.PI * 2) },
+          { t: rand(0.70, 0.82), side: -1, size: rand(11, 17), phase: rand(0, Math.PI * 2) }
+        ];
+      }
+
+      update(dt) {
+        this.elapsed += dt;
+        if (this.elapsed < this.delay) return;
+
+        if (this.growProgress < 1) {
+          this.growProgress = Math.min(1, this.growProgress + dt * this.growSpeed);
+        }
+
+        if (this.growProgress > 0.72 && this.bloomScale < 1) {
+          this.bloomScale = Math.min(1, this.bloomScale + dt * 1.45);
+          if (this.bloomScale >= 1) {
+            this.bloomed = true;
+          }
+        }
+
+        if (this.bloomed) {
+          this.bloomTime += dt;
+        }
+      }
+
+      getCubicPoint(p0, p1, p2, p3, t) {
+        const u = 1 - t;
+        const tt = t * t;
+        const uu = u * u;
+        const uuu = uu * u;
+        const ttt = tt * t;
+        return {
+          x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
+          y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y
+        };
+      }
+
+      drawLeaf(x, y, side, size, sway) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(side * 0.65 + sway * 0.03);
+
+        ctx.fillStyle = "rgba(40, 180, 60, 0.9)";
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(side * size * 0.7, -size * 0.6, side * size * 1.35, -size * 0.15);
+        ctx.quadraticCurveTo(side * size * 0.65, size * 0.35, 0, 0);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      draw(t, index) {
+        if (this.growProgress <= 0) return;
+
+        // Smooth ease-out for stem growth
+        const g = 1 - Math.pow(1 - this.growProgress, 3);
+        const sway = Math.sin(t * 0.5 + index + this.swayPhase) * this.swayAmp * g;
+
+        const p0 = { x: this.baseX, y: this.baseY };
+        const tipX = this.baseX + sway;
+        const tipY = this.baseY - this.stemHeight * g;
+
+        const p1 = {
+          x: this.baseX + this.curveOffset * 0.6 + sway * 0.25,
+          y: this.baseY - this.stemHeight * g * 0.35
+        };
+        const p2 = {
+          x: this.baseX - this.curveOffset * 0.4 + sway * 0.7,
+          y: this.baseY - this.stemHeight * g * 0.72
+        };
+        const p3 = { x: tipX, y: tipY };
+
+        // Stem gradient
+        const stemGrad = ctx.createLinearGradient(p0.x, p0.y, p3.x, p3.y);
+        stemGrad.addColorStop(0, "rgba(20, 120, 40, 0.9)");
+        stemGrad.addColorStop(0.55, this.stemColor);
+        stemGrad.addColorStop(1, "rgba(40, 180, 60, 0.95)");
+
+        ctx.save();
+        ctx.strokeStyle = stemGrad;
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
+        ctx.stroke();
+        ctx.restore();
+
+        // Leaves along stem
+        for (const leaf of this.leaves) {
+          if (g > leaf.t) {
+            const leafGrow = Math.min(1, (g - leaf.t) / 0.22);
+            const pt = this.getCubicPoint(p0, p1, p2, p3, leaf.t);
+            const leafSway = Math.sin(t * 1.4 + leaf.phase) * 2.5;
+            this.drawLeaf(pt.x, pt.y, leaf.side, leaf.size * leafGrow, leafSway);
+          }
+        }
+
+        // Blossom head
+        if (this.bloomScale > 0) {
+          const easeBloom = 1 - Math.pow(1 - this.bloomScale, 3);
+          const breathe = this.bloomed ? 1 + 0.04 * Math.sin(this.bloomTime * 4) : 1;
+          const scale = easeBloom * breathe;
+
+          ctx.save();
+          ctx.translate(p3.x, p3.y);
+          ctx.rotate(sway * 0.012 + this.rotationOffset);
+
+          // Soft ambient glow behind blossom
+          ctx.shadowColor = this.glowColor;
+          ctx.shadowBlur = 18 * scale;
+
+          const petalLen = this.size * scale;
+          const petalWidth = this.size * 0.48 * scale;
+
+          for (let i = 0; i < this.petalCount; i++) {
+            const angle = (i / this.petalCount) * Math.PI * 2;
+            ctx.save();
+            ctx.rotate(angle);
+
+            const petalGrad = ctx.createLinearGradient(0, 0, 0, -petalLen);
+            petalGrad.addColorStop(0, this.petalColorA);
+            petalGrad.addColorStop(1, this.petalColorB);
+
+            ctx.fillStyle = petalGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.bezierCurveTo(
+              -petalWidth, -petalLen * 0.35,
+              -petalWidth * 0.75, -petalLen * 0.95,
+              0, -petalLen
+            );
+            ctx.bezierCurveTo(
+              petalWidth * 0.75, -petalLen * 0.95,
+              petalWidth, -petalLen * 0.35,
+              0, 0
+            );
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Golden-yellow/amber center
+          const centerR = Math.max(2, this.size * 0.45 * scale * 0.52);
+          const centerGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, centerR);
+          centerGrad.addColorStop(0, "#fff4b8");
+          centerGrad.addColorStop(0.55, "#ffca3a");
+          centerGrad.addColorStop(1, "#f59e0b");
+
+          ctx.shadowBlur = 10 * scale;
+          ctx.shadowColor = "rgba(255, 202, 58, 0.7)";
+          ctx.fillStyle = centerGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, centerR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+      }
+    }
+
+    function initParticles() {
+      particles.length = 0;
+      const count = Math.max(50, Math.floor((width * height) / 18000));
+      for (let i = 0; i < count; i++) {
+        particles.push(new BokehParticle());
+      }
+    }
+
+    function plantGarden(count = 26) {
+      const margin = 45;
+      const usableW = width - margin * 2;
+      for (let i = 0; i < count; i++) {
+        const x = margin + (usableW * (i + rand(0.1, 0.9))) / count;
+        // Layered heights: mix of tall background and shorter foreground flowers
+        const layer = i % 3;
+        const y = layer === 0
+          ? rand(height * 0.20, height * 0.38)
+          : layer === 1
+            ? rand(height * 0.38, height * 0.56)
+            : rand(height * 0.54, height * 0.72);
+        flowers.push(new Flower(x, y, i * 0.14));
+      }
+    }
+
+    window.addEventListener("resize", resize);
+
+    resize();
+    initParticles();
+    const initialCount = Math.max(24, Math.floor(width / 45));
+    plantGarden(initialCount);
+
+    // Automatically sprout a few extra flowers gently over time for a living garden feel
+    let autoSproutTimer = 0;
+    const MAX_AUTO_FLOWERS = Math.max(32, Math.floor(width / 32));
+
+    let lastTime = performance.now();
+    function animate(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const t = now / 1000;
+
+      // Deep night canvas background
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtle warm horizon glow
+      const horizonGrad = ctx.createRadialGradient(
+        width * 0.5, height * 1.05, 20,
+        width * 0.5, height * 1.05, width * 0.65
+      );
+      horizonGrad.addColorStop(0, "rgba(255, 79, 139, 0.09)");
+      horizonGrad.addColorStop(0.5, "rgba(199, 125, 255, 0.04)");
+      horizonGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = horizonGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Update & draw drifting bokeh particles
+      for (const p of particles) {
+        p.update(dt, t);
+        p.draw(t);
+      }
+
+      // Automatically sprout extra flowers gently up to MAX_AUTO_FLOWERS
+      if (flowers.length < MAX_AUTO_FLOWERS) {
+        autoSproutTimer += dt;
+        if (autoSproutTimer >= 1.4) {
+          autoSproutTimer = 0;
+          flowers.push(new Flower(rand(45, width - 45), rand(height * 0.22, height * 0.72), 0));
+        }
+      }
+
+      // Update & draw flowers
+      for (let i = 0; i < flowers.length; i++) {
+        flowers[i].update(dt);
+        flowers[i].draw(t, i);
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+
+</html>
